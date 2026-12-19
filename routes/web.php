@@ -34,9 +34,16 @@ Route::middleware('guest')->group(function(){
     Route::get('/admin/login',[AdminAuthController::class,'create'])->name('admin.login');
     Route::post('/admin/login',[AdminAuthController::class,'store'])->name('admin.login.store');
 });
+
 Route::prefix('admin')->name('admin.')->middleware(['auth','admin'])->group(function(){
     Route::post('/logout',[AdminAuthController::class,'destroy'])->name('logout');
+
+    // Canonical admin dashboard.
     Route::get('/',[AdminDashboardController::class,'index'])->name('dashboard');
+
+    // Backward-compatible dashboard URL for old bookmarks/intended redirects.
+    Route::get('/dashboard',[AdminDashboardController::class,'index'])->name('dashboard.legacy');
+
     Route::resource('categories',AdminCategoryController::class)->except('show');
     Route::resource('subcategories',AdminSubcategoryController::class)->except('show');
     Route::post('/products/editor-media',[AdminProductController::class,'uploadEditorMedia'])->name('products.editor-media');
