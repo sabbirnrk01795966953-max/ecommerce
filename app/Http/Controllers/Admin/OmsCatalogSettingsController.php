@@ -104,8 +104,10 @@ class OmsCatalogSettingsController extends Controller
                 ->get($base.'/api/oms/v1/ping');
             $ok = $response->ok() && $response->json('success') === true;
             Setting::setValue('oms_catalog_connection_status', $ok ? 'connected' : 'error');
-            return back()->with($ok ? 'success' : 'error',
-                $ok ? 'OMS Catalog API connection successful.' : 'OMS Catalog API test failed (HTTP '.$response->status().').');
+            if ($ok) {
+                return back()->with('success', 'OMS Catalog API connection successful.');
+            }
+            return back()->withErrors(['connection' => 'OMS Catalog API test failed (HTTP '.$response->status().').']);
         } catch (\Throwable) {
             Setting::setValue('oms_catalog_connection_status', 'error');
             return back()->withErrors(['connection' => 'OMS Catalog API connection could not be completed. Check HTTPS and routes.']);

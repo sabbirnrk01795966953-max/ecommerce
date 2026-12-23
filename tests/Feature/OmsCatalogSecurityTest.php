@@ -73,6 +73,43 @@ class OmsCatalogSecurityTest extends TestCase
         $this->assertNotEmpty(Setting::getValue('oms_catalog_token_encrypted'));
     }
 
+    public function test_media_import_rejects_unsafe_hosts_and_plain_http(): void
+    {
+        Setting::setValue('oms_catalog_media_hosts', 'localhost,media.example.com');
+        $method = new \ReflectionMethod(\App\Jobs\DownloadOmsProductMedia::class, 'assertSafeRemoteUrl');
+        $job = new \App\Jobs\DownloadOmsProductMedia(1, [], 'placeholder');
+
+        foreach (['http://media.example.com/file.webp', 'https://localhost/private', 'https://127.0.0.1/private', 'https://not-allowed.example.com/file'] as $url) {
+            try {
+                $method->invoke($job, $url);
+                $this->fail('Unsafe URL was permitted: '.$url);
+            } catch (\ReflectionException $e) {
+                throw $e;
+            } catch (\RuntimeException $e) {
+                $this->assertNotEmpty($e->getMessage());
+            }
+        }
+    }
+
+    public function test_admin_test_connection_uses_server_side_token(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            '*' => \Illuminate\Support\Facades\Http::response([
+                'success' => true,
+                'engine' => 'LARAVEL',
+            ], 200),
+        ]);
+
+        $token = app(OmsCatalogCredentials::class)->generate();
+        Setting::setValue('oms_catalog_enabled', '1');
+        $admin = User::create(['name' => 'Admin', 'email' => 'oms-admin@example.com', 'password' => 'test-secret', 'is_admin' => true]);
+        $this->actingAs($admin)
+            ->post('/admin/settings/oms-catalog/test')
+            ->assertSessionHas('success');
+
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request->hasHeader('X-OMS-Token', $token));
+    }
+
     public function test_audit_log_records_success_without_token(): void
     {
         $token = app(OmsCatalogCredentials::class)->generate();

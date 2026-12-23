@@ -6,6 +6,8 @@ use App\Models\Setting;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 class OmsCatalogAudit
@@ -15,7 +17,9 @@ class OmsCatalogAudit
         try {
             $response = $next($request);
         } catch (\Throwable $e) {
-            $this->write($request, 500, false);
+            $status = $e instanceof ValidationException ? 422
+                : ($e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500);
+            $this->write($request, $status, false);
             throw $e;
         }
 
@@ -36,7 +40,14 @@ class OmsCatalogAudit
                 'sku' => $sku === '' ? null : substr($sku, 0, 255),
                 'http_status' => $status,
                 'success' => $success,
-                'message' => $success ? 'Request completed' : 'HTTP '.$status,
+                'message' => $success ? 'Request completed' : match ($status) {
+                    400 => 'Malformed request',
+                    404 => 'Requested resource was not found',
+                    409 => 'SKU, product link, or slug conflict',
+                    422 => 'Validation or taxonomy rejected',
+                    429 => 'Rate limit reached',
+                    default => 'Request failed (HTTP '.$status.')',
+                },
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
