@@ -75,7 +75,7 @@ class DownloadOmsProductMedia implements ShouldQueue
                 ->withOptions([
                     'sink' => $temp,
                     'allow_redirects' => false,
-                    'on_headers' => function (\\Psr\\Http\\Message\\ResponseInterface $response) use ($maxBytes): void {
+                    'on_headers' => function (\Psr\Http\Message\ResponseInterface $response) use ($maxBytes): void {
                         $declared = (int) $response->getHeaderLine('Content-Length');
                         if ($declared > $maxBytes) {
                             throw new RuntimeException('OMS media HTTP response exceeds size limit.');
@@ -223,7 +223,7 @@ class DownloadOmsProductMedia implements ShouldQueue
         // Admin must explicitly allow each expected OMS media hostname.
         $hosts = array_filter(array_map(
             fn ($item) => strtolower(trim($item)),
-            preg_split('/[,\\s]+/', (string) \\App\\Models\\Setting::getValue('oms_catalog_media_hosts', '')) ?: []
+            preg_split('/[,\s]+/', (string) \App\Models\Setting::getValue('oms_catalog_media_hosts', '')) ?: []
         ));
         if (! in_array($host, $hosts, true)) {
             throw new RuntimeException('OMS media hostname is not in the approved allowlist.');

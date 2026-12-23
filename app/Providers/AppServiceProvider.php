@@ -6,6 +6,9 @@ use App\Models\Category;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,6 +20,15 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('oms-catalog', function (Request $request) {
+            try {
+                $perMinute = (int) Setting::getValue('oms_catalog_rate_limit', config('oms_catalog.rate_limit', 120));
+            } catch (\Throwable) {
+                $perMinute = (int) config('oms_catalog.rate_limit', 120);
+            }
+            return Limit::perMinute(max(10, min($perMinute, 1200)))->by($request->ip());
+        });
+
         View::composer('*', function ($view) {
             $settings = [];
             $navCategories = collect();

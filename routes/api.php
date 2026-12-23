@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\OmsCatalogController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('oms/v1')
-    ->middleware(['oms.catalog', 'throttle:oms-catalog])
+    ->middleware(['throttle:oms-catalog', 'oms.catalog', 'oms.audit'])
     ->group(function () {
         Route::get('/ping', [OmsCatalogController::class, 'ping']);
         Route::get('/taxonomy', [OmsCatalogController::class, 'taxonomy']);
