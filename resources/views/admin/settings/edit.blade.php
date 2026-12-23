@@ -14,6 +14,7 @@
         <a href="#footer-settings">Footer</a>
         <a href="#meta">Meta Pixel + CAPI</a>
         <a href="#oms">OMS</a>
+        <a href="{{ route('admin.oms-catalog.index') }}">OMS Catalog API ↗</a>
     </div>
 
     <div id="general" class="panel form-grid">
