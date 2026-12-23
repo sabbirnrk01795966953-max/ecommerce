@@ -590,6 +590,29 @@ class OmsCatalogApiTest extends TestCase
             ->assertJsonPath('success', false);
     }
 
+    public function test_omitted_taxonomy_does_not_clear_existing_product_category(): void
+    {
+        [, $subcategory] = $this->taxonomy();
+        $existing = $this->product('KEEP-CATEGORY', $subcategory->id);
+        $payload = $this->payload('KEEP-CATEGORY', $subcategory->id);
+        unset($payload['taxonomy']);
+
+        $this->omsPut('/api/oms/v1/products/KEEP-CATEGORY', $payload)->assertOk();
+        $this->assertSame($subcategory->id, $existing->fresh()->subcategory_id);
+    }
+
+    public function test_product_html_is_sanitized_before_storage(): void
+    {
+        [, $subcategory] = $this->taxonomy();
+        $payload = $this->payload('SAFE-HTML', $subcategory->id);
+        $payload['fullDescriptionHtml'] = '<p>Safe</p><script>alert(1)</script>';
+
+        $this->omsPut('/api/oms/v1/products/SAFE-HTML', $payload)->assertCreated();
+        $html = Product::query()->where('sku', 'SAFE-HTML')->value('description_html');
+        $this->assertStringContainsString('<p>Safe</p>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+    }
+
     private function taxonomy(): array
     {
         $category = Category::query()->create([

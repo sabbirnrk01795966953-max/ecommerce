@@ -634,18 +634,21 @@ class OmsCatalogService
         $mediaId = (string) $row['id'];
         $checksum = (string) ($row['checksum'] ?? '');
         $isPrimary = (bool) ($row['isPrimary'] ?? false);
-        $safeMediaId = preg_replace('/[^A-Za-z0-9_-]+/', '-', $mediaId) ?: 'media';
 
+        // Previously imported media may have filenames that predate the OMS naming convention.
+        // A persisted OMS ID + checksum plus a real local file is enough to skip re-downloading.
         if ($kind === 'IMAGE' && $isPrimary) {
             return $product->oms_main_media_id === $mediaId
                 && (string) $product->oms_main_media_checksum === $checksum
-                && $this->isExpectedOmsLocalFile($product->main_image_path, 'products/main/', $safeMediaId);
+                && $product->main_image_path
+                && Storage::disk('public')->exists($product->main_image_path);
         }
 
         if ($kind === 'VIDEO') {
             return $product->oms_video_media_id === $mediaId
                 && (string) $product->oms_video_media_checksum === $checksum
-                && $this->isExpectedOmsLocalFile($product->video_path, 'products/video/', $safeMediaId);
+                && $product->video_path
+                && Storage::disk('public')->exists($product->video_path);
         }
 
         return ProductImage::query()
@@ -655,21 +658,8 @@ class OmsCatalogService
             ->whereNotNull('path')
             ->get()
             ->contains(fn (ProductImage $image) =>
-                $this->isExpectedOmsLocalFile($image->path, 'products/gallery/', $safeMediaId)
+                $image->path && Storage::disk('public')->exists($image->path)
             );
-    }
-
-    private function isExpectedOmsLocalFile(?string $path, string $directory, string $safeMediaId): bool
-    {
-        if (! $path || ! str_starts_with($path, $directory)) {
-            return false;
-        }
-
-        if (! str_starts_with(basename($path), $safeMediaId.'-')) {
-            return false;
-        }
-
-        return Storage::disk('public')->exists($path);
     }
 
     private function resolveTaxonomy(array $taxonomy): ?int
