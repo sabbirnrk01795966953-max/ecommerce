@@ -48,7 +48,11 @@ class DownloadOmsProductMedia implements ShouldQueue
         }
 
         $url = Crypt::decryptString($encrypted);
-        $this->assertSafeRemoteUrl($url);
+        $pinnedIp = $this->assertSafeRemoteUrl($url);
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        if (! extension_loaded('curl')) {
+            throw new RuntimeException('PHP cURL is required for secure OMS media imports.');
+        }
 
         $kind = strtoupper((string) ($this->media['kind'] ?? ''));
         if (! in_array($kind, ['IMAGE', 'VIDEO'], true)) {
@@ -75,6 +79,12 @@ class DownloadOmsProductMedia implements ShouldQueue
                 ->withOptions([
                     'sink' => $temp,
                     'allow_redirects' => false,
+                    'curl' => [CURLOPT_RESOLVE => [$host.':443:'.$pinnedIp]],
+                    'progress' => function ($downloadTotal, $downloadedBytes) use ($maxBytes): void {
+                        if ($downloadedBytes > $maxBytes) {
+                            throw new RuntimeException('OMS media download exceeded the allowed size.');
+                        }
+                    },
                     'on_headers' => function (\Psr\Http\Message\ResponseInterface $response) use ($maxBytes): void {
                         $declared = (int) $response->getHeaderLine('Content-Length');
                         if ($declared > $maxBytes) {
@@ -121,7 +131,8 @@ class DownloadOmsProductMedia implements ShouldQueue
             $this->applyLocalMedia($product, $path, $mime, $checksum);
             Cache::forget($this->signedUrlCacheKey);
         } catch (\Throwable $e) {
-            throw $e;
+            // Do not place signed URLs or HTTP client exception text into failed job logs.
+            throw new RuntimeException('OMS media transfer failed; verify allowed host, URL expiry, MIME and size.');
         } finally {
             @unlink($temp);
         }
@@ -208,7 +219,7 @@ class DownloadOmsProductMedia implements ShouldQueue
         return $isPrimary ? 'products/main' : 'products/gallery';
     }
 
-    private function assertSafeRemoteUrl(string $url): void
+    private function assertSafeRemoteUrl(string $url): string
     {
         $parts = parse_url($url);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
@@ -237,12 +248,20 @@ class DownloadOmsProductMedia implements ShouldQueue
         if (! is_array($records) || $records === []) {
             throw new RuntimeException('OMS media host could not be resolved.');
         }
+        $pinned = null;
         foreach ($records as $record) {
             $ip = $record['ip'] ?? $record['ipv6'] ?? null;
             if ($ip && ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
                 throw new RuntimeException('OMS media DNS returned a private or reserved IP.');
             }
+            if ($pinned === null && isset($record['ip'])) {
+                $pinned = $record['ip'];
+            }
         }
+        if ($pinned === null) {
+            throw new RuntimeException('OMS media hostname must resolve to a public IPv4 address.');
+        }
+        return $pinned;
     }
 
     private function detectMime(string $path): string
