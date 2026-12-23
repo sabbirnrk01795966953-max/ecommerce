@@ -452,6 +452,11 @@ class OmsCatalogService
             }
         }
 
+        if ($product && ! empty($data['omsProductId']) && $product->oms_product_id
+            && $product->oms_product_id !== $data['omsProductId']) {
+            abort(response()->json(['success' => false, 'message' => 'SKU is already linked to a different OMS product ID.'], 409));
+        }
+
         $slug = (string) $data['productSlug'];
         $slugConflict = Product::query()
             ->where('slug', $slug)

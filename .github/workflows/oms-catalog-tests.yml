@@ -1,0 +1,31 @@
+name: OMS Catalog API tests
+
+on:
+  push:
+    branches: [feature/oms-catalog-api]
+  pull_request:
+    branches: [main]
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, pdo_sqlite, fileinfo, curl, gd
+          tools: composer:v2
+          coverage: none
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Configure test environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      - name: Verify PHP syntax
+        run: |
+          find app routes bootstrap config database/migrations tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run feature tests
+        run: php artisan test --testsuite=Feature
